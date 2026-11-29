@@ -303,7 +303,7 @@ function addBat(){
     alert('投手記録を新しく保存しました！');
   }
 }
-  function loadPitchForSelection(){
+ function loadPitchForSelection(){
   const game=$('pGame').value;
   const player=$('pPlayer').value;
 
@@ -312,12 +312,15 @@ function addBat(){
   );
 
   const fields=[
-    'outs','NP','BF','H','HR','SO','BB',
-    'HBP','R','ER','W','L','SV'
+    ['outs','Outs'],['NP','NP'],['BF','BF'],
+    ['H','H'],['HR','HR'],['SO','SO'],
+    ['BB','BB'],['HBP','HBP'],['R','R'],
+    ['ER','ER'],['W','W'],['L','L'],['SV','SV']
   ];
 
-  fields.forEach(k=>{
-    $('p'+k).value=old?(old[k]||0):0;
+  fields.forEach(([key,id])=>{
+    const el=$('p'+id);
+    if(el) el.value=old?(old[key]||0):0;
   });
 }
   function sum(arr,k){return arr.reduce((a,x)=>a+(Number(x[k])||0),0)}
