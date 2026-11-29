@@ -128,6 +128,49 @@ function gameName(id){let g=db.games.find(x=>x.id===id);return g?`${g.date} ${g.
 function table(headers,rows){if(!rows.length)return '<div class="empty">データはありません。</div>';return `<div class="tablewrap"><table><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 function addGame(){let opponent=$('gOpponent').value.trim();if(!opponent)return alert('対戦相手を入力してください');db.games.push({id:crypto.randomUUID(),date:$('gDate').value||new Date().toISOString().slice(0,10),type:$('gType').value,opponent,venue:$('gVenue').value,us:num('gUs'),them:num('gThem'),memo:$('gMemo').value});['gType','gOpponent','gVenue','gUs','gThem','gMemo'].forEach(id=>$(id).value='');save();alert('試合を保存しました')}
 function addPlayer(){let name=$('rName').value.trim();if(!name)return alert('選手名を入力してください');if(db.players.some(p=>p.name===name))return alert('同じ選手名が登録されています');db.players.push({id:crypto.randomUUID(),no:$('rNo').value.trim(),name,grade:$('rGrade').value,pos:$('rPos').value.trim()});['rNo','rName','rGrade','rPos'].forEach(id=>$(id).value='');save()}
+function editPlayer(id){
+  const p=db.players.find(x=>x.id===id);
+  if(!p)return;
+
+  const no=prompt('背番号',p.no);
+  if(no===null)return;
+
+  const name=prompt('選手名',p.name);
+  if(name===null)return;
+  if(!name.trim())return alert('選手名を入力してください');
+
+  const grade=prompt('学年（1年・2年・3年）',p.grade);
+  if(grade===null)return;
+
+  const pos=prompt('守備位置',p.pos);
+  if(pos===null)return;
+
+  if(db.players.some(x=>x.id!==id&&x.name===name.trim())){
+    return alert('同じ選手名が登録されています');
+  }
+
+  p.no=no.trim();
+  p.name=name.trim();
+  p.grade=grade.trim();
+  p.pos=pos.trim();
+
+  save();
+  alert('選手情報を修正しました！');
+}
+
+function deletePlayer(id){
+  const p=db.players.find(x=>x.id===id);
+  if(!p)return;
+
+  if(!confirm(p.name+' と、この選手の打撃・投手記録を削除します。よろしいですか？'))return;
+
+  db.players=db.players.filter(x=>x.id!==id);
+  db.bat=db.bat.filter(x=>x.player!==id);
+  db.pitch=db.pitch.filter(x=>x.player!==id);
+
+  save();
+  alert('選手と関連記録を削除しました！');
+}
 function val(id){return num(id)}
 function addBat(){
   if(!db.games.length||!db.players.length){
@@ -463,7 +506,17 @@ $('pPlayer').onchange=loadPitchForSelection;
 loadPitchForSelection();
 $('gamesTable').innerHTML=table(['日付','対戦相手','区分','得点','結果'],db.games.map(g=>[esc(g.date),esc(g.opponent),esc(g.type),`${g.us}－${g.them}`,g.us>g.them?'勝':g.us<g.them?'敗':'分']));
 $('recentGames').innerHTML=db.games.length?table(['日付','対戦相手','得点'],db.games.slice(-5).reverse().map(g=>[esc(g.date),esc(g.opponent),`${g.us}－${g.them}`])):'まだ試合が登録されていません。';
-$('rosterTable').innerHTML=table(['背番号','選手名','学年','守備位置'],db.players.map(p=>[esc(p.no),esc(p.name),esc(p.grade),esc(p.pos)]));
+$('rosterTable').innerHTML=table(
+  ['背番号','選手名','学年','守備位置','操作'],
+  db.players.map(p=>[
+    esc(p.no),
+    esc(p.name),
+    esc(p.grade),
+    esc(p.pos),
+    `<button class="secondary" onclick="editPlayer('${p.id}')">修正</button>
+     <button class="danger" onclick="deletePlayer('${p.id}')">削除</button>`
+  ])
+);
 $('batTable').innerHTML=table(['試合','選手','打数','安打','打点','四球'],db.bat.slice(-8).reverse().map(x=>[esc(gameName(x.game)),esc(playerName(x.player)),x.AB,x.H,x.RBI,x.BB]));
 $('pitchTable').innerHTML=table(['試合','投手','投球回','投球数','奪三振','自責点'],db.pitch.slice(-8).reverse().map(x=>[esc(gameName(x.game)),esc(playerName(x.player)),`${Math.floor(x.outs/3)}${x.outs%3?` ${x.outs%3}/3`:''}`,x.NP,x.SO,x.ER]));
 let bats=db.players.map(p=>{let a=db.bat.filter(x=>x.player===p.id),ab=sum(a,'AB'),h=sum(a,'H'),bb=sum(a,'BB'),hbp=sum(a,'HBP'),sf=sum(a,'SF'),sh=sum(a,'SH'),tb=sum(a,'H')+sum(a,'2B')+2*sum(a,'3B')+3*sum(a,'HR');let obden=ab+bb+hbp+sf;return [esc(p.no),esc(p.name),a.length,sum(a,'PA'),ab,h,sum(a,'2B'),sum(a,'3B'),sum(a,'HR'),sum(a,'RBI'),sum(a,'R'),sum(a,'SO'),average(h,ab),obden?((h+bb+hbp)/obden).toFixed(3).replace(/^0/,''):'.000',ab?(tb/ab).toFixed(3).replace(/^0/,''):'.000']});
