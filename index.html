@@ -199,6 +199,8 @@ function addBat(){
 
   const records=[];
   const selectedPlayers=new Set();
+  let newCount=0;
+  let updateCount=0;
 
   for(let i=0;i<20;i++){
     const player=$('photoBatPlayer'+i).value;
@@ -211,12 +213,12 @@ function addBat(){
 
     selectedPlayers.add(player);
 
-    if(db.bat.some(x=>x.game===game && x.player===player)){
-      return alert('この試合には、すでに登録されている選手がいます。');
-    }
+    const old=db.bat.find(x=>
+      x.game===game && x.player===player
+    );
 
     const x={
-      id:crypto.randomUUID(),
+      id:old?old.id:crypto.randomUUID(),
       game,
       player,
       order:Number($('photoBatOrder'+i).value)||0
@@ -226,21 +228,43 @@ function addBat(){
       x[k]=Number($('photoBat'+k+i).value)||0;
     });
 
-    records.push(x);
+    records.push({x,old});
+
+    if(old){
+      updateCount++;
+    }else{
+      newCount++;
+    }
   }
 
   if(!records.length){
     return alert('選手を1人以上選択してください');
   }
 
-  if(!confirm(records.length+'人分の打撃成績を保存します。よろしいですか？')){
+  if(!confirm(
+    '新規追加：'+newCount+'人\n'+
+    '上書き修正：'+updateCount+'人\n'+
+    '合計：'+records.length+'人\n\n'+
+    '保存してよろしいですか？'
+  )){
     return;
   }
 
-  db.bat.push(...records);
+  records.forEach(({x,old})=>{
+    if(old){
+      Object.assign(old,x);
+    }else{
+      db.bat.push(x);
+    }
+  });
+
   save();
 
-  alert(records.length+'人分の打撃成績を保存しました！');
+  alert(
+    '保存しました！\n'+
+    '新規追加：'+newCount+'人\n'+
+    '上書き修正：'+updateCount+'人'
+  );
 }
   function addPitch(){if(!db.games.length||!db.players.length)return alert('先に試合と選手を登録してください');let player=$('pPlayer').value,game=$('pGame').value;if(!player||!game)return alert('試合と投手を選択してください');let x={id:crypto.randomUUID(),game,player};[['outs','pOuts'],['NP','pNP'],['BF','pBF'],['H','pH'],['HR','pHR'],['SO','pSO'],['BB','pBB'],['HBP','pHBP'],['R','pR'],['ER','pER'],['W','pW'],['L','pL'],['SV','pSV']].forEach(([k,id])=>x[k]=val(id));db.pitch.push(x);save();alert('投手記録を保存しました')}
 function sum(arr,k){return arr.reduce((a,x)=>a+(Number(x[k])||0),0)}
