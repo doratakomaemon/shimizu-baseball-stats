@@ -439,7 +439,18 @@ if(detail){
   if(db.players.some(p=>p.id===selected))detail.value=selected;
    renderPlayerDetail();
 };
-['bGame','pGame'].forEach(id=>$(id).innerHTML=opts(db.games));['bPlayer','pPlayer'].forEach(id=>$(id).innerHTML=opts(db.players));
+const bGameSelected=$('bGame').value;
+const pGameSelected=$('pGame').value;
+const bPlayerSelected=$('bPlayer').value;
+const pPlayerSelected=$('pPlayer').value;
+
+['bGame','pGame'].forEach(id=>$(id).innerHTML=opts(db.games));
+['bPlayer','pPlayer'].forEach(id=>$(id).innerHTML=opts(db.players));
+
+if(db.games.some(x=>x.id===bGameSelected))$('bGame').value=bGameSelected;
+if(db.games.some(x=>x.id===pGameSelected))$('pGame').value=pGameSelected;
+if(db.players.some(x=>x.id===bPlayerSelected))$('bPlayer').value=bPlayerSelected;
+if(db.players.some(x=>x.id===pPlayerSelected))$('pPlayer').value=pPlayerSelected;
 $('bGame').onchange=loadBatForSelection;
 $('bPlayer').onchange=loadBatForSelection;
 loadBatForSelection();  
