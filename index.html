@@ -230,7 +230,7 @@ function renderPlayerDetail(){
 
   box.innerHTML=`
     <div class="card">
-      <h2>${esc(p.no)}番 ${esc(p.name)}</h2>
+      <h2>${esc(p.name)}</h2>
       <p>${esc(p.grade)}　${esc(p.pos)}</p>
     </div>
     <div class="card">
@@ -282,7 +282,7 @@ let detail=$('detailPlayer');
 if(detail){
   let selected=detail.value;
   detail.innerHTML='<option value="">選手を選択してください</option>'+
-    db.players.map(p=>`<option value="${p.id}">${esc(p.no)}番 ${esc(p.name)}</option>`).join('');
+    db.players.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
   if(db.players.some(p=>p.id===selected))detail.value=selected;
    renderPlayerDetail();
 };
@@ -556,7 +556,7 @@ $('scoreReview').appendChild(applyButton);function renderPhotoBatReview(){
 
   for(let i=0;i<20;i++){
     const options=db.players.map(p=>
-      `<option value="${p.id}">${p.no||''} ${p.name}</option>`
+      `<option value="${p.id}">${p.name}</option>`
     ).join('');
 
     let html=`
