@@ -266,8 +266,61 @@ function addBat(){
     '上書き修正：'+updateCount+'人'
   );
 }
-  function addPitch(){if(!db.games.length||!db.players.length)return alert('先に試合と選手を登録してください');let player=$('pPlayer').value,game=$('pGame').value;if(!player||!game)return alert('試合と投手を選択してください');let x={id:crypto.randomUUID(),game,player};[['outs','pOuts'],['NP','pNP'],['BF','pBF'],['H','pH'],['HR','pHR'],['SO','pSO'],['BB','pBB'],['HBP','pHBP'],['R','pR'],['ER','pER'],['W','pW'],['L','pL'],['SV','pSV']].forEach(([k,id])=>x[k]=val(id));db.pitch.push(x);save();alert('投手記録を保存しました')}
-function sum(arr,k){return arr.reduce((a,x)=>a+(Number(x[k])||0),0)}
+  function addPitch(){
+  if(!db.games.length||!db.players.length){
+    return alert('先に試合と選手を登録してください');
+  }
+
+  const player=$('pPlayer').value;
+  const game=$('pGame').value;
+
+  if(!player||!game){
+    return alert('試合と投手を選択してください');
+  }
+
+  const old=db.pitch.find(x=>x.game===game&&x.player===player);
+
+  const x={
+    id:old?old.id:crypto.randomUUID(),
+    game,
+    player
+  };
+
+  [
+    ['outs','pOuts'],['NP','pNP'],['BF','pBF'],
+    ['H','pH'],['HR','pHR'],['SO','pSO'],
+    ['BB','pBB'],['HBP','pHBP'],['R','pR'],
+    ['ER','pER'],['W','pW'],['L','pL'],['SV','pSV']
+  ].forEach(([k,id])=>x[k]=val(id));
+
+  if(old){
+    Object.assign(old,x);
+    save();
+    alert('投手記録を修正・上書きしました！');
+  }else{
+    db.pitch.push(x);
+    save();
+    alert('投手記録を新しく保存しました！');
+  }
+}
+  function loadPitchForSelection(){
+  const game=$('pGame').value;
+  const player=$('pPlayer').value;
+
+  const old=db.pitch.find(x=>
+    x.game===game && x.player===player
+  );
+
+  const fields=[
+    'outs','NP','BF','H','HR','SO','BB',
+    'HBP','R','ER','W','L','SV'
+  ];
+
+  fields.forEach(k=>{
+    $('p'+k).value=old?(old[k]||0):0;
+  });
+}
+  function sum(arr,k){return arr.reduce((a,x)=>a+(Number(x[k])||0),0)}
 function average(h,ab){return ab?(h/ab).toFixed(3).replace(/^0/,''):'.000'}
 function renderPlayerDetail(){
   let id=$('detailPlayer').value;
@@ -389,7 +442,11 @@ if(detail){
 ['bGame','pGame'].forEach(id=>$(id).innerHTML=opts(db.games));['bPlayer','pPlayer'].forEach(id=>$(id).innerHTML=opts(db.players));
 $('bGame').onchange=loadBatForSelection;
 $('bPlayer').onchange=loadBatForSelection;
-loadBatForSelection();   
+loadBatForSelection();  
+
+$('pGame').onchange=loadPitchForSelection;
+$('pPlayer').onchange=loadPitchForSelection;
+loadPitchForSelection();
 $('gamesTable').innerHTML=table(['日付','対戦相手','区分','得点','結果'],db.games.map(g=>[esc(g.date),esc(g.opponent),esc(g.type),`${g.us}－${g.them}`,g.us>g.them?'勝':g.us<g.them?'敗':'分']));
 $('recentGames').innerHTML=db.games.length?table(['日付','対戦相手','得点'],db.games.slice(-5).reverse().map(g=>[esc(g.date),esc(g.opponent),`${g.us}－${g.them}`])):'まだ試合が登録されていません。';
 $('rosterTable').innerHTML=table(['背番号','選手名','学年','守備位置'],db.players.map(p=>[esc(p.no),esc(p.name),esc(p.grade),esc(p.pos)]));
