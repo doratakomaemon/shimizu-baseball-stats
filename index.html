@@ -131,7 +131,7 @@ function addPlayer(){let name=$('rName').value.trim();if(!name)return alert('選
 function val(id){return num(id)}
 function addBat(){if(!db.games.length||!db.players.length)return alert('先に試合と選手を登録してください');let player=$('bPlayer').value,game=$('bGame').value;if(!player||!game)return alert('試合と選手を選択してください');let x={id:crypto.randomUUID(),game,player,order:val('bOrder')};[['PA','bPA'],['AB','bAB'],['H','bH'],['2B','b2B'],['3B','b3B'],['HR','bHR'],['RBI','bRBI'],['R','bR'],['BB','bBB'],['HBP','bHBP'],['SO','bSO'],['SH','bSH'],['SF','bSF'],['SB','bSB']].forEach(([k,id])=>x[k]=val(id));db.bat.push(x);save();alert('打撃記録を保存しました')}
 function savePhotoBat(row){
-  const game=$('bGame').value;
+  const game=$('photoBatGame').value;
   const player=$('photoBatPlayer'+row).value;
 
   if(!game)return alert('先に試合を登録してください');
@@ -511,12 +511,31 @@ $('scoreReview').appendChild(applyButton);function renderPhotoBatReview(){
 
   if(!box)return;
 
+  if(!db.games.length){
+    box.textContent='先に試合情報を保存してください。';
+    return;
+  }
+
   if(!db.players.length){
     box.textContent='先に選手を登録してください。';
     return;
   }
 
   box.innerHTML='';
+
+  const gameOptions=db.games.map(g=>
+    `<option value="${g.id}">${g.date} ${g.opponent}</option>`
+  ).join('');
+
+  box.insertAdjacentHTML('beforeend',`
+    <div class="card">
+      <h3>対象の試合を選択</h3>
+      <select id="photoBatGame">
+        <option value="">試合を選択してください</option>
+        ${gameOptions}
+      </select>
+    </div>
+  `);
 
   const fields=[
     ['PA','打席'],
