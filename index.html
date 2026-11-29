@@ -610,15 +610,16 @@ $('scoreReview').appendChild(applyButton);function renderPhotoBatReview(){
       </div>
     `;
 
-    box.insertAdjacentHTML('beforeend',html);
-    box.insertAdjacentHTML('beforeend',`
+     box.insertAdjacentHTML('beforeend',html);
+  }
+
+  box.insertAdjacentHTML('beforeend',`
     <div class="card">
       <button onclick="savePhotoBatAll()">
         20人分をまとめて保存
       </button>
     </div>
   `);
-  }
 }
 function showPhotoBatReview(){
   renderPhotoBatReview();
