@@ -130,7 +130,6 @@ function addGame(){let opponent=$('gOpponent').value.trim();if(!opponent)return 
 function addPlayer(){let name=$('rName').value.trim();if(!name)return alert('選手名を入力してください');if(db.players.some(p=>p.name===name))return alert('同じ選手名が登録されています');db.players.push({id:crypto.randomUUID(),no:$('rNo').value.trim(),name,grade:$('rGrade').value,pos:$('rPos').value.trim()});['rNo','rName','rGrade','rPos'].forEach(id=>$(id).value='');save()}
 function val(id){return num(id)}
 function addBat(){if(!db.games.length||!db.players.length)return alert('先に試合と選手を登録してください');let player=$('bPlayer').value,game=$('bGame').value;if(!player||!game)return alert('試合と選手を選択してください');let x={id:crypto.randomUUID(),game,player,order:val('bOrder')};[['PA','bPA'],['AB','bAB'],['H','bH'],['2B','b2B'],['3B','b3B'],['HR','bHR'],['RBI','bRBI'],['R','bR'],['BB','bBB'],['HBP','bHBP'],['SO','bSO'],['SH','bSH'],['SF','bSF'],['SB','bSB']].forEach(([k,id])=>x[k]=val(id));db.bat.push(x);save();alert('打撃記録を保存しました')}
-}
   function savePhotoBatAll(){
   const game=$('photoBatGame').value;
 
