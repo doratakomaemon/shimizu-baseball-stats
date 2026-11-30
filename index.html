@@ -544,28 +544,19 @@ function goTab(id){
   if(panel)panel.classList.add('active');
 }
 async function waitForOpenCV(){
+  if(window.cv && typeof window.cv.then==='function'){
+    window.cv=await window.cv;
+  }
+
   for(let i=0;i<150;i++){
-    if(window.cv && cv.Mat){
+    if(window.cv && window.cv.Mat){
       return true;
     }
-
     await new Promise(resolve=>setTimeout(resolve,100));
   }
 
   return false;
 }
-async function readScorePhoto(){
-  const file=$('scorePhotoNew').files[0];
-
-  if(!file){
-    alert('先にスコアブック写真を選択してください');
-    return;
-  }
-
-  if(typeof Tesseract==='undefined'){
-    alert('OCRライブラリを読み込めませんでした');
-    return;
-  }
 
   const status=$('ocrStatus');
   const result=$('ocrResult');
@@ -581,7 +572,7 @@ async function readScorePhoto(){
     if(!cvReady){
       throw new Error('画像補正ライブラリを読み込めませんでした');
     }
-
+　console.log('OpenCV読み込み成功');
     const img=new Image();
     const imageURL=URL.createObjectURL(file);
 
