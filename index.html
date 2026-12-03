@@ -120,10 +120,40 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
 <script async src="https://docs.opencv.org/4.x/opencv.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script><script>
 const KEY='shimizuBaseballDataV1';
-let db=JSON.parse(localStorage.getItem(KEY)||'{"players":[],"games":[],"bat":[],"pitch":[]}');
-const $=id=>document.getElementById(id), num=id=>Number($(id).value||0);
-function save(){localStorage.setItem(KEY,JSON.stringify(db));render()}
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+let db={
+  players:[],
+  games:[],
+  bat:[],
+  pitch:[]
+};
+
+try{
+  const saved=localStorage.getItem(KEY);
+  if(saved){
+    const parsed=JSON.parse(saved);
+
+    if(
+      parsed &&
+      Array.isArray(parsed.players) &&
+      Array.isArray(parsed.games) &&
+      Array.isArray(parsed.bat) &&
+      Array.isArray(parsed.pitch)
+    ){
+      db=parsed;
+    }
+  }
+}catch(error){
+  console.error('保存データの読み込みエラー:',error);
+}
+
+const $=id=>document.getElementById(id);
+const num=id=>Number($(id).value||0);
+
+function save(){
+  localStorage.setItem(KEY,JSON.stringify(db));
+  render();
+}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function playerName(id){return db.players.find(x=>x.id===id)?.name||'不明'}
 function gameName(id){let g=db.games.find(x=>x.id===id);return g?`${g.date} ${g.opponent}`:'不明'}
 function table(headers,rows){if(!rows.length)return '<div class="empty">データはありません。</div>';return `<div class="tablewrap"><table><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
