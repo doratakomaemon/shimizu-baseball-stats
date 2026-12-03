@@ -623,7 +623,7 @@ async function waitForOpenCV(){
   const result = $('ocrResult');
   let imageURL = null;
 
-  status.textContent = '得点欄を準備しています…';
+  status.textContent = '写真の傾きを補正しています…';
   result.value = '';
 
   try{
@@ -644,14 +644,25 @@ async function waitForOpenCV(){
     const w = img.naturalWidth;
     const h = img.naturalHeight;
 
-    // 得点欄を少し広めに切り出す
-    const sx = Math.round(w * 0.15);
-    const sy = Math.round(h * 0.585);
-    const sw = Math.round(w * 0.61);
-    const sh = Math.round(h * 0.06);
+    // 写真全体の傾きを補正
+    const corrected = document.createElement('canvas');
+    corrected.width = w;
+    corrected.height = h;
 
+    const cctx = corrected.getContext('2d');
+
+    cctx.translate(w / 2, h / 2);
+    cctx.rotate(1 * Math.PI / 180);
+    cctx.drawImage(img, -w / 2, -h / 2);
+
+    // 得点欄の数字部分だけを切り出す
+    const sx = Math.round(w * 0.17);
+    const sy = Math.round(h * 0.59);
+    const sw = Math.round(w * 0.65);
+    const sh = Math.round(h * 0.04);
+
+    const scale = 3;
     const canvas = document.createElement('canvas');
-    const scale = 5;
 
     canvas.width = sw * scale;
     canvas.height = sh * scale;
@@ -659,12 +670,12 @@ async function waitForOpenCV(){
     const ctx = canvas.getContext('2d');
 
     ctx.drawImage(
-      img,
+      corrected,
       sx, sy, sw, sh,
       0, 0, canvas.width, canvas.height
     );
 
-    // 薄い手書き数字を残しながらコントラストを調整
+    // 文字を見やすく調整
     const pixels = ctx.getImageData(
       0, 0, canvas.width, canvas.height
     );
@@ -675,10 +686,7 @@ async function waitForOpenCV(){
         pixels.data[i+1] * 0.587 +
         pixels.data[i+2] * 0.114;
 
-      const value = Math.max(
-        0,
-        Math.min(255, (gray - 128) * 1.5 + 128)
-      );
+      const value = gray < 175 ? 0 : 255;
 
       pixels.data[i] = value;
       pixels.data[i+1] = value;
@@ -687,7 +695,7 @@ async function waitForOpenCV(){
 
     ctx.putImageData(pixels,0,0);
 
-    status.textContent = '得点欄の数字を読み取っています…';
+    status.textContent = '得点欄を読み取っています…';
 
     const output = await Tesseract.recognize(
       canvas.toDataURL('image/png'),
@@ -710,7 +718,7 @@ async function waitForOpenCV(){
     result.value =
       '【得点欄の読み取り結果】\n' +
       '写真サイズ：' + w + ' × ' + h + '\n' +
-      '切り出し範囲：修正版\n' +
+      '傾き補正：1度\n' +
       '読み取り信頼度：' +
       Math.round(output.data.confidence || 0) + '%\n\n' +
       '【OCR結果】\n' +
