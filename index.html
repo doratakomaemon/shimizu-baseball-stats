@@ -117,8 +117,25 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
   <button onclick="exportData()">バックアップを書き出す</button> <label style="margin:0"> バックアップを読み込む<input type="file" id="importFile" accept=".json,application/json" onchange="importData(event)">
   </label></div></div><div class="card"><h2>CSV出力</h2><p class="muted">通算成績を表計算ソフトで確認できます。</p><div class="actions"><button class="secondary" onclick="exportCSV('bat')">打撃通算CSV</button><button class="secondary" onclick="exportCSV('pitch')">投手通算CSV</button></div></div><div class="card"><h2>スコア写真について</h2><label>写真を選択して確認</label><input type="file" accept="image/*" capture="environment" id="scorePhoto" onchange="previewPhoto(event)"><img id="photoPreview"><p class="muted">この試作版では写真の保管・プレビューまで対応しています。手書きスコアのAI自動読取は未接続です。写真をChatGPTに送って読み取り、確認した数値を入力する運用から始められます。</p></div><div class="card"><button class="danger" onclick="clearData()">この端末のデータをすべて削除</button><p class="muted">削除前に必ずバックアップしてください。</p></div></section>
 </main><footer>清水東高校野球部｜ 試作版</footer>
-<script src="https://docs.opencv.org/4.x/opencv.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script><script>
+<script>
+window.openCVReady = false;
+window.openCVLoadError = false;
+
+var Module = {
+  onRuntimeInitialized: function(){
+    window.openCVReady = true;
+  }
+};
+</script>
+
+<script async
+  src="https://docs.opencv.org/4.x/opencv.js"
+  onerror="window.openCVLoadError = true;">
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<script>
 const KEY='shimizuBaseballDataV1';
 
 let db={
@@ -574,14 +591,20 @@ function goTab(id){
   if(panel)panel.classList.add('active');
 }
 async function waitForOpenCV(){
-  if(window.cv && typeof window.cv.then==='function'){
-    window.cv=await window.cv;
-  }
+  for(let i=0;i<300;i++){
 
-  for(let i=0;i<150;i++){
-    if(window.cv && window.cv.Mat){
+    if(window.openCVLoadError){
+      return false;
+    }
+
+    if(
+      window.openCVReady &&
+      window.cv &&
+      typeof window.cv.Mat === 'function'
+    ){
       return true;
     }
+
     await new Promise(resolve=>setTimeout(resolve,100));
   }
 
