@@ -624,7 +624,7 @@ async function waitForOpenCV(){
   let imageURL = null;
   let worker = null;
 
-  status.textContent = '写真を準備しています…';
+  status.textContent = '得点欄を準備しています…';
   result.value = '';
 
   try{
@@ -645,28 +645,14 @@ async function waitForOpenCV(){
     const w = img.naturalWidth;
     const h = img.naturalHeight;
 
-    // 得点欄の位置（今回の写真に合わせた設定）
+    // 得点欄の位置を修正
     const startX = Math.round(w * 0.18);
-    const rowY = Math.round(h * 0.575);
+    const rowY = Math.round(h * 0.596);
     const totalWidth = Math.round(w * 0.54);
     const cellWidth = totalWidth / 12;
-    const rowHeight = Math.round(h * 0.04);
+    const rowHeight = Math.round(h * 0.026);
 
-    status.textContent = 'OCRエンジンを準備しています…';
-
-    worker = await Tesseract.createWorker(
-      'eng',
-      1,
-      {
-        logger: function(message){
-          if(message.status === 'recognizing text'){
-            status.textContent =
-              '数字を読み取り中… ' +
-              Math.round((message.progress || 0) * 100) + '%';
-          }
-        }
-      }
-    );
+    worker = await Tesseract.createWorker('eng');
 
     await worker.setParameters({
       tessedit_char_whitelist: '0123456789/',
@@ -682,8 +668,8 @@ async function waitForOpenCV(){
       const canvas = document.createElement('canvas');
       const scale = 6;
 
-      const cropX = Math.round(startX + i * cellWidth + 3);
-      const cropWidth = Math.round(cellWidth - 6);
+      const cropX = Math.round(startX + i * cellWidth + 2);
+      const cropWidth = Math.round(cellWidth - 4);
 
       canvas.width = cropWidth * scale;
       canvas.height = rowHeight * scale;
@@ -708,7 +694,7 @@ async function waitForOpenCV(){
           pixels.data[p+1] * 0.587 +
           pixels.data[p+2] * 0.114;
 
-        const value = gray < 175 ? 0 : 255;
+        const value = gray < 180 ? 0 : 255;
 
         pixels.data[p] = value;
         pixels.data[p+1] = value;
@@ -743,19 +729,16 @@ async function waitForOpenCV(){
 
   }catch(error){
     console.error(error);
-
     status.textContent = '読み取りに失敗しました。';
     result.value = error && error.message
       ? error.message
       : String(error);
-
     alert('読み取りに失敗しました。結果欄を確認してください。');
 
   }finally{
     if(worker){
       await worker.terminate();
     }
-
     if(imageURL){
       URL.revokeObjectURL(imageURL);
     }
