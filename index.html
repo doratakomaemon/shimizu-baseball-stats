@@ -622,8 +622,9 @@ async function waitForOpenCV(){
   const status = $('ocrStatus');
   const result = $('ocrResult');
   let imageURL = null;
+  let worker = null;
 
-  status.textContent = '写真の傾きを補正しています…';
+  status.textContent = '写真を準備しています…';
   result.value = '';
 
   try{
@@ -644,91 +645,105 @@ async function waitForOpenCV(){
     const w = img.naturalWidth;
     const h = img.naturalHeight;
 
-    // 写真全体の傾きを補正
-    const corrected = document.createElement('canvas');
-    corrected.width = w;
-    corrected.height = h;
+    // 得点欄の位置（今回の写真に合わせた設定）
+    const startX = Math.round(w * 0.18);
+    const rowY = Math.round(h * 0.575);
+    const totalWidth = Math.round(w * 0.54);
+    const cellWidth = totalWidth / 12;
+    const rowHeight = Math.round(h * 0.04);
 
-    const cctx = corrected.getContext('2d');
+    status.textContent = 'OCRエンジンを準備しています…';
 
-    cctx.translate(w / 2, h / 2);
-    cctx.rotate(1 * Math.PI / 180);
-    cctx.drawImage(img, -w / 2, -h / 2);
-
-    // 得点欄の数字部分だけを切り出す
-    const sx = Math.round(w * 0.17);
-    const sy = Math.round(h * 0.59);
-    const sw = Math.round(w * 0.65);
-    const sh = Math.round(h * 0.04);
-
-    const scale = 3;
-    const canvas = document.createElement('canvas');
-
-    canvas.width = sw * scale;
-    canvas.height = sh * scale;
-
-    const ctx = canvas.getContext('2d');
-
-    ctx.drawImage(
-      corrected,
-      sx, sy, sw, sh,
-      0, 0, canvas.width, canvas.height
-    );
-
-    // 文字を見やすく調整
-    const pixels = ctx.getImageData(
-      0, 0, canvas.width, canvas.height
-    );
-
-    for(let i=0;i<pixels.data.length;i+=4){
-      const gray =
-        pixels.data[i] * 0.299 +
-        pixels.data[i+1] * 0.587 +
-        pixels.data[i+2] * 0.114;
-
-      const value = gray < 175 ? 0 : 255;
-
-      pixels.data[i] = value;
-      pixels.data[i+1] = value;
-      pixels.data[i+2] = value;
-    }
-
-    ctx.putImageData(pixels,0,0);
-
-    status.textContent = '得点欄を読み取っています…';
-
-    const output = await Tesseract.recognize(
-      canvas.toDataURL('image/png'),
+    worker = await Tesseract.createWorker(
       'eng',
+      1,
       {
         logger: function(message){
           if(message.status === 'recognizing text'){
-            const percent = Math.round(
-              (message.progress || 0) * 100
-            );
             status.textContent =
-              '得点欄を読み取り中… ' + percent + '%';
+              '数字を読み取り中… ' +
+              Math.round((message.progress || 0) * 100) + '%';
           }
         }
       }
     );
 
-    const raw = (output.data.text || '').trim();
+    await worker.setParameters({
+      tessedit_char_whitelist: '0123456789/',
+      tessedit_pageseg_mode: '8'
+    });
+
+    const results = [];
+
+    for(let i=0;i<12;i++){
+      status.textContent =
+        (i+1) + '回の得点を読み取っています…';
+
+      const canvas = document.createElement('canvas');
+      const scale = 6;
+
+      const cropX = Math.round(startX + i * cellWidth + 3);
+      const cropWidth = Math.round(cellWidth - 6);
+
+      canvas.width = cropWidth * scale;
+      canvas.height = rowHeight * scale;
+
+      const ctx = canvas.getContext('2d');
+
+      ctx.drawImage(
+        img,
+        cropX, rowY,
+        cropWidth, rowHeight,
+        0, 0,
+        canvas.width, canvas.height
+      );
+
+      const pixels = ctx.getImageData(
+        0, 0, canvas.width, canvas.height
+      );
+
+      for(let p=0;p<pixels.data.length;p+=4){
+        const gray =
+          pixels.data[p] * 0.299 +
+          pixels.data[p+1] * 0.587 +
+          pixels.data[p+2] * 0.114;
+
+        const value = gray < 175 ? 0 : 255;
+
+        pixels.data[p] = value;
+        pixels.data[p+1] = value;
+        pixels.data[p+2] = value;
+      }
+
+      ctx.putImageData(pixels,0,0);
+
+      const output = await worker.recognize(canvas);
+
+      const raw = (output.data.text || '')
+        .replace(/[^0-9/]/g,'')
+        .trim();
+
+      results.push({
+        inning: i+1,
+        text: raw || '読取不可',
+        confidence: Math.round(output.data.confidence || 0)
+      });
+    }
 
     result.value =
-      '【得点欄の読み取り結果】\n' +
-      '写真サイズ：' + w + ' × ' + h + '\n' +
-      '傾き補正：1度\n' +
-      '読み取り信頼度：' +
-      Math.round(output.data.confidence || 0) + '%\n\n' +
-      '【OCR結果】\n' +
-      (raw || '数字を読み取れませんでした。') +
+      '【イニング別OCR結果】\n' +
+      '写真サイズ：' + w + ' × ' + h + '\n\n' +
+      results.map(x =>
+        x.inning + '回：' + x.text +
+        '（信頼度 ' + x.confidence + '%）'
+      ).join('\n') +
       '\n\n※まだ試合データには保存していません。';
 
-    status.textContent = '得点欄の読み取りが完了しました。';
+    status.textContent = '12回分の読み取りが完了しました。';
 
   }catch(error){
     console.error(error);
+
     status.textContent = '読み取りに失敗しました。';
     result.value = error && error.message
       ? error.message
@@ -737,6 +752,10 @@ async function waitForOpenCV(){
     alert('読み取りに失敗しました。結果欄を確認してください。');
 
   }finally{
+    if(worker){
+      await worker.terminate();
+    }
+
     if(imageURL){
       URL.revokeObjectURL(imageURL);
     }
