@@ -622,18 +622,12 @@ async function waitForOpenCV(){
   const status=$('ocrStatus');
   const result=$('ocrResult');
 
-  status.textContent='画像補正ライブラリを確認しています…';
+  status.textContent='写真を確認しています…';
   result.value='';
 
   try{
     if(typeof Tesseract==='undefined'){
       throw new Error('OCRライブラリを読み込めませんでした');
-    }
-
-    const cvReady=await waitForOpenCV();
-
-    if(!cvReady){
-      throw new Error('OpenCVを読み込めませんでした');
     }
 
     const imageURL=URL.createObjectURL(file);
@@ -650,10 +644,10 @@ async function waitForOpenCV(){
       result.value=
         `写真を開けました。
 画像サイズ：${img.naturalWidth} × ${img.naturalHeight}
-OpenCV：読み込み成功
-次に練習試合用の位置補正を作ります。`;
+OCRライブラリ：読み込み成功
+次にスコアブックの読み取り処理を作ります。`;
 
-      status.textContent='写真とOpenCVの確認ができました！';
+      status.textContent='写真の確認ができました！';
 
     }finally{
       URL.revokeObjectURL(imageURL);
