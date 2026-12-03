@@ -612,42 +612,60 @@ async function waitForOpenCV(){
 }
 
   async function readScorePhoto(){
-  const file=$('scorePhotoNew').files[0];
+  const file = $('scorePhotoNew').files[0];
 
   if(!file){
     alert('先にスコアブック写真を選択してください');
     return;
   }
 
-  const status=$('ocrStatus');
-  const result=$('ocrResult');
+  const status = $('ocrStatus');
+  const result = $('ocrResult');
 
-  status.textContent='写真を確認しています…';
-  result.value='';
+  status.textContent = 'スコアブックを読み取っています…';
+  result.value = '';
 
   try{
-    if(typeof Tesseract==='undefined'){
-      throw new Error('OCRライブラリを読み込めませんでした');
+    if(typeof Tesseract === 'undefined'){
+      throw new Error('OCRライブラリを読み込めませんでした。通信環境を確認してください。');
     }
 
-    const imageURL=URL.createObjectURL(file);
+    const imageURL = URL.createObjectURL(file);
 
     try{
-      const img=new Image();
+      const img = new Image();
 
       await new Promise((resolve,reject)=>{
-        img.onload=resolve;
-        img.onerror=()=>reject(new Error('写真を開けませんでした'));
-        img.src=imageURL;
+        img.onload = resolve;
+        img.onerror = ()=>reject(new Error('写真を開けませんでした'));
+        img.src = imageURL;
       });
 
-      result.value=
-        `写真を開けました。
-画像サイズ：${img.naturalWidth} × ${img.naturalHeight}
-OCRライブラリ：読み込み成功
-次にスコアブックの読み取り処理を作ります。`;
+      status.textContent = '画像を解析しています…';
 
-      status.textContent='写真の確認ができました！';
+      const output = await Tesseract.recognize(
+        imageURL,
+        'eng',
+        {
+          logger: function(message){
+            if(message.status === 'recognizing text'){
+              const percent = Math.round((message.progress || 0) * 100);
+              status.textContent = '文字を読み取り中… ' + percent + '%';
+            }else if(message.status){
+              status.textContent = message.status;
+            }
+          }
+        }
+      );
+
+      const text = output.data.text || '';
+
+      result.value =
+        '写真サイズ：' + img.naturalWidth + ' × ' + img.naturalHeight +
+        '\n読み取り信頼度：' + Math.round(output.data.confidence || 0) + '%' +
+        '\n\n【OCR読み取り結果】\n' + text;
+
+      status.textContent = '文字の読み取りが完了しました。';
 
     }finally{
       URL.revokeObjectURL(imageURL);
@@ -656,16 +674,15 @@ OCRライブラリ：読み込み成功
   }catch(error){
     console.error(error);
 
-    status.textContent='確認に失敗しました。';
+    status.textContent = '読み取りに失敗しました。';
 
-    result.value=error && error.message
+    result.value = error && error.message
       ? error.message
       : String(error);
 
-    alert('確認に失敗しました。詳しい内容は読み取り結果欄を確認してください。');
+    alert('読み取りに失敗しました。読み取り結果欄を確認してください。');
   }
 }
-
 function applyScoreReview(){
   const review=$('scoreReview');
 
