@@ -624,7 +624,7 @@ async function waitForOpenCV(){
   const review = $('scoreReview');
   let imageURL = null;
 
-  status.textContent = '得点欄を拡大しています…';
+  status.textContent = '得点欄を切り出しています…';
   result.value = '';
   review.innerHTML = '';
 
@@ -642,17 +642,18 @@ async function waitForOpenCV(){
     const w = img.naturalWidth;
     const h = img.naturalHeight;
 
-    // 今回の写真に合わせて得点欄を切り出す
-    const sx = Math.round(w * 0.17);
-    const sy = Math.round(h * 0.574);
-    const sw = Math.round(w * 0.40);
-    const sh = Math.round(h * 0.035);
+    // 得点欄の位置を修正
+    const sx = Math.round(w * 0.19);
+    const sy = Math.round(h * 0.585);
+    const sw = Math.round(w * 0.47);
+    const sh = Math.round(h * 0.045);
 
     const canvas = document.createElement('canvas');
     canvas.width = sw * 2;
     canvas.height = sh * 2;
 
     const ctx = canvas.getContext('2d');
+
     ctx.drawImage(
       img,
       sx, sy, sw, sh,
@@ -666,11 +667,11 @@ async function waitForOpenCV(){
         <h3>得点欄の拡大画像</h3>
         <img
           src="${preview}"
-          alt="切り出した得点欄"
+          alt="得点欄"
           style="width:100%;height:auto;object-fit:contain;border:1px solid #ccc;border-radius:8px"
         >
         <p class="muted">
-          画像を見ながら、清水東の1〜9回の得点を入力してください。
+          画像を確認しながら、清水東の1〜9回の得点を入力してください。
         </p>
         <div class="formgrid">
           ${Array.from({length:9},(_,i)=>`
@@ -681,7 +682,6 @@ async function waitForOpenCV(){
                 min="0"
                 inputmode="numeric"
                 id="scoreReview${i+1}"
-                data-inning="${i+1}"
                 placeholder="得点"
               >
             </div>
@@ -696,11 +696,10 @@ async function waitForOpenCV(){
     `;
 
     result.value =
-      '得点欄の拡大画像を作成しました。\n' +
+      '得点欄を切り出しました。\n' +
       '写真サイズ：' + w + ' × ' + h + '\n' +
-      '読み取り対象：清水東 1〜9回\n' +
-      '数字は拡大画像を見ながら確認してください。\n' +
-      'まだ試合データには保存していません。';
+      '対象：清水東の1〜9回\n' +
+      '画像を確認して得点を入力してください。';
 
     status.textContent = '得点欄を表示しました。';
 
@@ -709,6 +708,7 @@ async function waitForOpenCV(){
     status.textContent = '画像の準備に失敗しました。';
     result.value = error.message || String(error);
     alert('写真を確認できませんでした。');
+
   }finally{
     if(imageURL){
       URL.revokeObjectURL(imageURL);
