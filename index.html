@@ -621,17 +621,14 @@ async function waitForOpenCV(){
 
   const status = $('ocrStatus');
   const result = $('ocrResult');
+  const review = $('scoreReview');
   let imageURL = null;
-  let worker = null;
 
-  status.textContent = '得点欄を準備しています…';
+  status.textContent = '得点欄を拡大しています…';
   result.value = '';
+  review.innerHTML = '';
 
   try{
-    if(typeof Tesseract === 'undefined'){
-      throw new Error('OCRライブラリを読み込めませんでした。');
-    }
-
     imageURL = URL.createObjectURL(file);
 
     const img = new Image();
@@ -645,219 +642,98 @@ async function waitForOpenCV(){
     const w = img.naturalWidth;
     const h = img.naturalHeight;
 
-    // 得点欄の位置を修正
-    const startX = Math.round(w * 0.18);
-    const rowY = Math.round(h * 0.596);
-    const totalWidth = Math.round(w * 0.54);
-    const cellWidth = totalWidth / 12;
-    const rowHeight = Math.round(h * 0.026);
+    // 今回の写真に合わせて得点欄を切り出す
+    const sx = Math.round(w * 0.17);
+    const sy = Math.round(h * 0.574);
+    const sw = Math.round(w * 0.40);
+    const sh = Math.round(h * 0.035);
 
-    worker = await Tesseract.createWorker('eng');
+    const canvas = document.createElement('canvas');
+    canvas.width = sw * 2;
+    canvas.height = sh * 2;
 
-    await worker.setParameters({
-      tessedit_char_whitelist: '0123456789/',
-      tessedit_pageseg_mode: '8'
-    });
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(
+      img,
+      sx, sy, sw, sh,
+      0, 0, canvas.width, canvas.height
+    );
 
-    const results = [];
+    const preview = canvas.toDataURL('image/png');
 
-    for(let i=0;i<12;i++){
-      status.textContent =
-        (i+1) + '回の得点を読み取っています…';
-
-      const canvas = document.createElement('canvas');
-      const scale = 6;
-
-      const cropX = Math.round(startX + i * cellWidth + 2);
-      const cropWidth = Math.round(cellWidth - 4);
-
-      canvas.width = cropWidth * scale;
-      canvas.height = rowHeight * scale;
-
-      const ctx = canvas.getContext('2d');
-
-      ctx.drawImage(
-        img,
-        cropX, rowY,
-        cropWidth, rowHeight,
-        0, 0,
-        canvas.width, canvas.height
-      );
-
-      const pixels = ctx.getImageData(
-        0, 0, canvas.width, canvas.height
-      );
-
-      for(let p=0;p<pixels.data.length;p+=4){
-        const gray =
-          pixels.data[p] * 0.299 +
-          pixels.data[p+1] * 0.587 +
-          pixels.data[p+2] * 0.114;
-
-        const value = gray < 180 ? 0 : 255;
-
-        pixels.data[p] = value;
-        pixels.data[p+1] = value;
-        pixels.data[p+2] = value;
-      }
-
-      ctx.putImageData(pixels,0,0);
-
-      const output = await worker.recognize(canvas);
-
-      const raw = (output.data.text || '')
-        .replace(/[^0-9/]/g,'')
-        .trim();
-
-      results.push({
-        inning: i+1,
-        text: raw || '読取不可',
-        confidence: Math.round(output.data.confidence || 0)
-      });
-    }
+    review.innerHTML = `
+      <div class="card">
+        <h3>得点欄の拡大画像</h3>
+        <img
+          src="${preview}"
+          alt="切り出した得点欄"
+          style="width:100%;height:auto;object-fit:contain;border:1px solid #ccc;border-radius:8px"
+        >
+        <p class="muted">
+          画像を見ながら、清水東の1〜9回の得点を入力してください。
+        </p>
+        <div class="formgrid">
+          ${Array.from({length:9},(_,i)=>`
+            <div>
+              <label>${i+1}回の得点</label>
+              <input
+                type="number"
+                min="0"
+                inputmode="numeric"
+                id="scoreReview${i+1}"
+                data-inning="${i+1}"
+                placeholder="得点"
+              >
+            </div>
+          `).join('')}
+        </div>
+        <div class="actions">
+          <button onclick="applyScoreReview()">
+            1〜9回の得点を反映
+          </button>
+        </div>
+      </div>
+    `;
 
     result.value =
-      '【イニング別OCR結果】\n' +
-      '写真サイズ：' + w + ' × ' + h + '\n\n' +
-      results.map(x =>
-        x.inning + '回：' + x.text +
-        '（信頼度 ' + x.confidence + '%）'
-      ).join('\n') +
-      '\n\n※まだ試合データには保存していません。';
+      '得点欄の拡大画像を作成しました。\n' +
+      '写真サイズ：' + w + ' × ' + h + '\n' +
+      '読み取り対象：清水東 1〜9回\n' +
+      '数字は拡大画像を見ながら確認してください。\n' +
+      'まだ試合データには保存していません。';
 
-    status.textContent = '12回分の読み取りが完了しました。';
+    status.textContent = '得点欄を表示しました。';
 
   }catch(error){
     console.error(error);
-    status.textContent = '読み取りに失敗しました。';
-    result.value = error && error.message
-      ? error.message
-      : String(error);
-    alert('読み取りに失敗しました。結果欄を確認してください。');
-
+    status.textContent = '画像の準備に失敗しました。';
+    result.value = error.message || String(error);
+    alert('写真を確認できませんでした。');
   }finally{
-    if(worker){
-      await worker.terminate();
-    }
     if(imageURL){
       URL.revokeObjectURL(imageURL);
     }
   }
 }
 function applyScoreReview(){
-  const review=$('scoreReview');
+  let count = 0;
 
-  for(let r=0;r<2;r++){
-    for(let i=0;i<12;i++){
-      const input=review.querySelector(
-        `input[data-row="${r}"][data-inning="${i}"]`
-      );
-      const target=$((r===0?'phU':'phT')+(i+1));
+  for(let i=1;i<=9;i++){
+    const input = $('scoreReview'+i);
+    const target = $('phU'+i);
 
-      if(input && target){
-        target.value=input.value;
-      }
+    if(input && target && input.value !== ''){
+      target.value = input.value;
+      count++;
     }
   }
 
   calcPhotoTotals();
-  alert('修正した得点を試合登録画面に反映しました。');
-}  
-  const applyButton=document.createElement('button');
-applyButton.textContent='修正した得点を試合情報に反映';
-applyButton.onclick=applyScoreReview;
-$('scoreReview').appendChild(applyButton);function renderPhotoBatReview(){
-  const box=$('batPhotoReview');
 
-  if(!box)return;
-
-  if(!db.games.length){
-    box.textContent='先に試合情報を保存してください。';
-    return;
-  }
-
-  if(!db.players.length){
-    box.textContent='先に選手を登録してください。';
-    return;
-  }
-
-  box.innerHTML='';
-
-  const gameOptions=db.games.map(g=>
-    `<option value="${g.id}">${g.date} ${g.opponent}</option>`
-  ).join('');
-
-  box.insertAdjacentHTML('beforeend',`
-    <div class="card">
-      <h3>対象の試合を選択</h3>
-      <select id="photoBatGame">
-        <option value="">試合を選択してください</option>
-        ${gameOptions}
-      </select>
-    </div>
-  `);
-
-  const fields=[
-    ['PA','打席'],
-    ['AB','打数'],
-    ['H','安打'],
-    ['2B','二塁打'],
-    ['3B','三塁打'],
-    ['HR','本塁打'],
-    ['RBI','打点'],
-    ['R','得点'],
-    ['BB','四球'],
-    ['HBP','死球'],
-    ['SO','三振'],
-    ['SH','犠打'],
-    ['SF','犠飛'],
-    ['SB','盗塁']
-  ];
-
-  for(let i=0;i<20;i++){
-    const options=db.players.map(p=>
-      `<option value="${p.id}">${p.name}</option>`
-    ).join('');
-
-    let html=`
-      <div class="card">
-        <h3>${i+1}番打者</h3>
-        <label>選手</label>
-        <select id="photoBatPlayer${i}">
-          <option value="">選手を選択</option>
-          ${options}
-        </select>
-
-        <label>打順</label>
-        <input id="photoBatOrder${i}" type="number" value="${i+1}">
-        <div class="grid">
-    `;
-
-    fields.forEach(([key,label])=>{
-      html+=`
-        <div>
-          <label>${label}</label>
-          <input type="number" min="0" value="0"
-            id="photoBat${key}${i}">
-        </div>
-      `;
-    });
-
-    html+=`
-        </div>
-      </div>
-    `;
-
-     box.insertAdjacentHTML('beforeend',html);
-  }
-
-  box.insertAdjacentHTML('beforeend',`
-    <div class="card">
-      <button onclick="savePhotoBatAll()">
-        20人分をまとめて保存
-      </button>
-    </div>
-  `);
+  alert(
+    count + '回分の得点を反映しました。\n' +
+    '10〜12回と相手チームの得点は手入力してください。'
+  );
 }
 function showPhotoBatReview(){
   renderPhotoBatReview();
