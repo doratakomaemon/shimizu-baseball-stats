@@ -795,28 +795,112 @@ function showPhotoBatReview(){
   renderPhotoBatRows();
 }
 
-function renderPhotoBatRows(){
-  const target=$('photoBatRows');
-  if(!target)return;
-  const playerOptions='<option value="">選手を選択</option>'+db.players.map(p=>`<option value="${p.id}">${esc(p.no)} ${esc(p.name)}</option>`).join('');
-  target.innerHTML=Array.from({length:9},(_,i)=>`
+function photoBatRowHTML(i, playerOptions){
+  const title = i < 9
+    ? (i + 1) + '番打者'
+    : '追加選手 ' + (i + 1) + '人目';
+
+  return `
     <div class="bat-review-row" id="photoBatRow${i}">
-      <h4>${i+1}番打者</h4>
-      <img id="photoBatRowImage${i}" class="bat-cell-preview" alt="${i+1}番打者の記号欄" style="display:none;max-width:100%;height:auto;max-height:90px;margin:4px 0 8px">
+      <h4>${title}</h4>
+
+      <img id="photoBatRowImage${i}"
+        class="bat-cell-preview"
+        alt="${title}の記号欄"
+        style="display:none;max-width:100%;height:auto;max-height:90px;margin:4px 0 8px">
+
       <label>選手</label>
-      <select id="photoBatPlayer${i}">${playerOptions}</select>
+      <select id="photoBatPlayer${i}">
+        ${playerOptions}
+      </select>
+
       <div class="bat-review-grid">
         ${PHOTO_BAT_FIELDS.map(f=>`
           <div>
             <label>${f.label}</label>
-            <input type="number" min="0" step="1" inputmode="numeric" id="photoBat${f.key}${i}" value="0">
-          </div>`).join('')}
-        <div><label>死球（内訳修正用）</label><input type="number" min="0" step="1" inputmode="numeric" id="photoBatHBP${i}" value="0"></div>
+            <input type="number" min="0" step="1"
+              inputmode="numeric"
+              id="photoBat${f.key}${i}" value="0">
+          </div>
+        `).join('')}
+
+        <div>
+          <label>死球（内訳修正用）</label>
+          <input type="number" min="0" step="1"
+            inputmode="numeric"
+            id="photoBatHBP${i}" value="0">
+        </div>
       </div>
-      <p class="bat-review-note" id="photoBatConfidence${i}">読み取り前：数字を確認してください。</p>
-    </div>`).join('');
+
+      <p class="bat-review-note" id="photoBatConfidence${i}">
+        数字を確認してください。
+      </p>
+    </div>
+  `;
 }
 
+function renderPhotoBatRows(){
+  const target=$('photoBatRows');
+  if(!target)return;
+
+  window.photoBatRowCount=9;
+
+  const playerOptions=
+    '<option value="">選手を選択</option>'+
+    db.players.map(p=>
+      `<option value="${p.id}">${esc(p.no)} ${esc(p.name)}</option>`
+    ).join('');
+
+  target.innerHTML=
+    Array.from({length:9},(_,i)=>
+      photoBatRowHTML(i,playerOptions)
+    ).join('')+
+    `
+      <div class="actions">
+        <button type="button" id="photoBatAddButton"
+          onclick="addPhotoBatRow()">
+          選手を追加（9 / 20人）
+        </button>
+      </div>
+      <p class="muted">
+        必要に応じて追加できます。最大20人まで入力できます。
+      </p>
+    `;
+}
+
+function addPhotoBatRow(){
+  const count=window.photoBatRowCount||9;
+
+  if(count>=20){
+    alert('最大20人まで追加できます。');
+    return;
+  }
+
+  const target=$('photoBatRows');
+  const button=$('photoBatAddButton');
+
+  const playerOptions=
+    '<option value="">選手を選択</option>'+
+    db.players.map(p=>
+      `<option value="${p.id}">${esc(p.no)} ${esc(p.name)}</option>`
+    ).join('');
+
+  target.querySelector('#photoBatAddButton')
+    .insertAdjacentHTML(
+      'beforebegin',
+      photoBatRowHTML(count,playerOptions)
+    );
+
+  window.photoBatRowCount=count+1;
+
+  if(window.photoBatRowCount>=20){
+    button.disabled=true;
+    button.textContent='最大20人まで追加しました';
+  }else{
+    button.textContent=
+      `選手を追加（${window.photoBatRowCount} / 20人）`;
+  }
+}
 async function readPhotoBatMarks(){
   const file=$('scorePhotoNew')?.files?.[0];
   const status=$('photoBatReadStatus');
@@ -932,37 +1016,91 @@ function estimateSlashMarks(canvas){
 
 function savePhotoBatReview(){
   const game=$('photoBatGame')?.value;
-  if(!game){alert('対象の試合を選択してください。先に試合情報を保存してください。');return;}
+
+  if(!game){
+    alert('対象の試合を選択してください。先に試合情報を保存してください。');
+    return;
+  }
+
   const records=[];
   const seen=new Set();
-  for(let i=0;i<9;i++){
+
+  for(let i=0;i<(window.photoBatRowCount||9);i++){
     const player=$('photoBatPlayer'+i)?.value;
+
     if(!player)continue;
-    if(seen.has(player)){alert('同じ選手が複数選択されています。');return;}
+
+    if(seen.has(player)){
+      alert('同じ選手が複数選択されています。');
+      return;
+    }
     seen.add(player);
-    const old=db.bat.find(x=>x.game===game&&x.player===player);
-    const get=k=>Math.max(0,Number($('photoBat'+k+i)?.value||0));
+
+    const old=db.bat.find(
+      x=>x.game===game&&x.player===player
+    );
+
+    const get=k=>Math.max(
+      0,
+      Number($('photoBat'+k+i)?.value||0)
+    );
+
     const x={
-      id:old?old.id:crypto.randomUUID(),game,player,order:i+1,
-      AB:get('AB'),H:get('H'),RBI:get('RBI'),R:get('R'),
+      id:old?old.id:crypto.randomUUID(),
+      game,
+      player,
+      order:i+1,
+
+      AB:get('AB'),
+      H:get('H'),
+      RBI:get('RBI'),
+      R:get('R'),
       SO:get('SO'),
-      // 四死球は合計で読み取る。手入力した死球を差し引いて四球を保存する。
-      BB:Math.max(0,get('BB')-get('HBP')),HBP:get('HBP'),SH:get('SH'),
+
+      // 四死球の合計から死球を差し引いて四球を保存
+      BB:Math.max(0,get('BB')-get('HBP')),
+      HBP:get('HBP'),
+
+      SH:get('SH'),
       PA:get('AB')+get('BB')+get('SH'),
-      // 写真の右側欄にない長打・犠飛の値は、既存記録があれば保持する。
-      '2B':old?(old['2B']||0):0,'3B':old?(old['3B']||0):0,
-      HR:old?(old.HR||0):0,SF:old?(old.SF||0):0,
-      SB:get('SB'),LOB:get('LOB')
+
+      // 既存の長打・犠飛記録は保持
+      '2B':old?(old['2B']||0):0,
+      '3B':old?(old['3B']||0):0,
+      HR:old?(old.HR||0):0,
+      SF:old?(old.SF||0):0,
+
+      SB:get('SB'),
+      LOB:get('LOB')
     };
+
     records.push({x,old});
   }
-  if(!records.length){alert('選手を1人以上選択してください。');return;}
-  if(!confirm(`${records.length}人分の打撃成績を保存します。よろしいですか？\\n四死球の合計から死球欄の数を差し引いて四球として保存します。`))return;
-  records.forEach(({x,old})=>old?Object.assign(old,x):db.bat.push(x));
-  save();
-  alert(`${records.length}人分の選手別成績を保存しました。通算成績にも反映されています。`);
-}
 
+  if(!records.length){
+    alert('選手を1人以上選択してください。');
+    return;
+  }
+
+  if(!confirm(
+    `${records.length}人分の打撃成績を保存します。よろしいですか？\n`+
+    '四死球の合計から死球欄の数を差し引いて四球として保存します。'
+  ))return;
+
+  records.forEach(({x,old})=>{
+    if(old){
+      Object.assign(old,x);
+    }else{
+      db.bat.push(x);
+    }
+  });
+
+  save();
+
+  alert(
+    `${records.length}人分の選手別成績を保存しました。通算成績にも反映されています。`
+  );
+}
 function renderPhotoBatReview(){ showPhotoBatReview(); }
 
 function clearData(){if(confirm('全データを削除します。本当によろしいですか？')){db={players:[],games:[],bat:[],pitch:[]};save()}}
