@@ -466,6 +466,7 @@ function renderPlayerDetail(){
     ['残塁',sum(b,'LOB')],
     ['三振',sum(b,'SO')],
     ['四球',bb],
+    ['死球',hbp],
     ['盗塁',sum(b,'SB')],
     ['打率',average(h,ab)],
     ['出塁率',obden?((h+bb+hbp)/obden).toFixed(3).replace(/^0/,''):'.000'],
