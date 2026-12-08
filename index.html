@@ -125,7 +125,17 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
   </div>
 </section><section id="backup" class="panel"><div class="card"><h2>データのバックアップ</h2><p class="muted">試合・選手・打撃・投手データをJSONファイルに保存できます。別の端末に移すときも、このファイルを読み込んでください。</p><div class="actions">
   <button onclick="exportData()">バックアップを書き出す</button> <label style="margin:0"> バックアップを読み込む<input type="file" id="importFile" accept=".json,application/json" onchange="importData(event)">
-  </label></div></div><div class="card">
+  </label></div></div>
+
+<div class="card">
+  <h2>テストデータの削除</h2>
+  <p class="muted">試合・打撃・投手のデータだけを削除します。選手16人の登録は残ります。実行前にバックアップを保存してください。</p>
+  <button onclick="clearTestRecords()" style="background:#b91c1c;color:white;">
+    試合・打撃・投手のテストデータを削除
+  </button>
+</div>
+
+<div class="card">
   <h2>Excel出力</h2>
   <p class="muted">全選手の打撃成績・投手成績をExcel（.xlsx）形式で出力します。期間指定では、各記録に紐づく試合日を基準に集計します。</p>
   <label for="excelPeriod">集計期間</label>
