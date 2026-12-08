@@ -125,7 +125,25 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;border-top:1p
   </div>
 </section><section id="backup" class="panel"><div class="card"><h2>データのバックアップ</h2><p class="muted">試合・選手・打撃・投手データをJSONファイルに保存できます。別の端末に移すときも、このファイルを読み込んでください。</p><div class="actions">
   <button onclick="exportData()">バックアップを書き出す</button> <label style="margin:0"> バックアップを読み込む<input type="file" id="importFile" accept=".json,application/json" onchange="importData(event)">
-  </label></div></div><div class="card"><h2>CSV出力</h2><p class="muted">通算成績を表計算ソフトで確認できます。</p><div class="actions"><button class="secondary" onclick="exportCSV('bat')">打撃通算CSV</button><button class="secondary" onclick="exportCSV('pitch')">投手通算CSV</button></div></div><div class="card"><h2>スコア写真について</h2><label>写真を選択して確認</label><input type="file" accept="image/*" capture="environment" id="scorePhoto" onchange="previewPhoto(event)"><img id="photoPreview"><p class="muted">この試作版では写真の保管・プレビューまで対応しています。手書きスコアのAI自動読取は未接続です。写真をChatGPTに送って読み取り、確認した数値を入力する運用から始められます。</p></div><div class="card"><button class="danger" onclick="clearData()">この端末のデータをすべて削除</button><p class="muted">削除前に必ずバックアップしてください。</p></div></section>
+  </label></div></div><div class="card">
+  <h2>Excel出力</h2>
+  <p class="muted">全選手の打撃成績・投手成績をExcel（.xlsx）形式で出力します。期間指定では、各記録に紐づく試合日を基準に集計します。</p>
+  <label for="excelPeriod">集計期間</label>
+  <select id="excelPeriod" onchange="updateExcelPeriodUI()">
+    <option value="all">全期間</option>
+    <option value="range">期間を指定する</option>
+  </select>
+  <div id="excelDateRange" class="formgrid" style="display:none">
+    <div><label for="excelStartDate">開始日</label><input id="excelStartDate" type="date"></div>
+    <div><label for="excelEndDate">終了日</label><input id="excelEndDate" type="date"></div>
+  </div>
+  <div class="actions">
+    <button onclick="exportExcel('bat')">打撃成績をExcel出力</button>
+    <button onclick="exportExcel('pitch')">投手成績をExcel出力</button>
+  </div>
+  <p class="muted">※選手登録されている全員を出力します。期間内に記録がない選手も0で表示します。</p>
+</div>
+<div class="card"><h2>CSV出力（従来版）</h2><p class="muted">必要な場合はこちらも利用できます。</p><div class="actions"><button class="secondary" onclick="exportCSV('bat')">打撃通算CSV</button><button class="secondary" onclick="exportCSV('pitch')">投手通算CSV</button></div></div><div class="card"><h2>スコア写真について</h2><label>写真を選択して確認</label><input type="file" accept="image/*" capture="environment" id="scorePhoto" onchange="previewPhoto(event)"><img id="photoPreview"><p class="muted">この試作版では写真の保管・プレビューまで対応しています。手書きスコアのAI自動読取は未接続です。写真をChatGPTに送って読み取り、確認した数値を入力する運用から始められます。</p></div><div class="card"><button class="danger" onclick="clearData()">この端末のデータをすべて削除</button><p class="muted">削除前に必ずバックアップしてください。</p></div></section>
 </main><footer>清水東高校野球部｜ 試作版</footer>
 <script>
 window.openCVReady = false;
@@ -590,6 +608,119 @@ function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:'appli
 function importData(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.players||!x.games||!x.bat||!x.pitch)throw 0;if(!confirm('現在のデータを読み込んだデータで置き換えますか？'))return;db=x;save();alert('読み込みました')}catch{alert('ファイル形式が正しくありません')}};r.readAsText(f)}
 function csvCell(x){return '"'+String(x??'').replace(/"/g,'""')+'"'}
 function downloadCSV(name,rows){let csv='\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name+'.csv';a.click();URL.revokeObjectURL(a.href)}
+let xlsxLoadPromise=null;
+function updateExcelPeriodUI(){
+  const range=$('excelDateRange');
+  const isRange=$('excelPeriod').value==='range';
+  range.style.display=isRange?'grid':'none';
+}
+function getExcelDateFilter(){
+  if($('excelPeriod').value==='all'){
+    return {start:null,end:null,label:'全期間'};
+  }
+  const start=$('excelStartDate').value;
+  const end=$('excelEndDate').value;
+  if(!start||!end){
+    alert('開始日と終了日の両方を入力してください。');
+    return null;
+  }
+  if(start>end){
+    alert('開始日は終了日以前の日付にしてください。');
+    return null;
+  }
+  return {start,end,label:start+' ～ '+end};
+}
+function getRecordsInExcelPeriod(records,period){
+  if(!period.start && !period.end)return records.slice();
+  const gameDates=new Map(db.games.map(g=>[g.id,String(g.date||'')]));
+  return records.filter(record=>{
+    const date=gameDates.get(record.game)||'';
+    if(!date)return false;
+    if(period.start && date<period.start)return false;
+    if(period.end && date>period.end)return false;
+    return true;
+  });
+}
+function loadXLSX(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(xlsxLoadPromise)return xlsxLoadPromise;
+  xlsxLoadPromise=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    script.onload=()=>window.XLSX?resolve(window.XLSX):reject(new Error('Excel出力ライブラリを読み込めませんでした。'));
+    script.onerror=()=>reject(new Error('Excel出力ライブラリの読み込みに失敗しました。インターネット接続を確認してください。'));
+    document.head.appendChild(script);
+  }).catch(error=>{
+    xlsxLoadPromise=null;
+    throw error;
+  });
+  return xlsxLoadPromise;
+}
+function inningsText(outs){
+  outs=Number(outs)||0;
+  return Math.floor(outs/3)+(outs%3?' '+(outs%3)+'/3':'');
+}
+async function exportExcel(type){
+  const period=getExcelDateFilter();
+  if(!period)return;
+  if(!db.players.length){
+    alert('選手データがありません。');
+    return;
+  }
+  const buttonLabel=type==='bat'?'打撃':'投手';
+  try{
+    const XLSX=await loadXLSX();
+    let rows;
+    let sheetName;
+    if(type==='bat'){
+      const records=getRecordsInExcelPeriod(db.bat,period);
+      rows=[['背番号','選手名','試合記録数','打席','打数','安打','二塁打','三塁打','本塁打','打点','得点','残塁','三振','四球','死球','犠打','犠飛','盗塁','打率','出塁率','長打率']];
+      db.players.forEach(p=>{
+        const a=records.filter(x=>x.player===p.id);
+        const ab=sum(a,'AB'),h=sum(a,'H'),bb=sum(a,'BB'),hbp=sum(a,'HBP'),sf=sum(a,'SF');
+        const tb=h+sum(a,'2B')+2*sum(a,'3B')+3*sum(a,'HR');
+        const obden=ab+bb+hbp+sf;
+        rows.push([
+          p.no||'',p.name,a.length,sum(a,'PA'),ab,h,sum(a,'2B'),sum(a,'3B'),sum(a,'HR'),
+          sum(a,'RBI'),sum(a,'R'),sum(a,'LOB'),sum(a,'SO'),bb,hbp,sum(a,'SH'),sf,sum(a,'SB'),
+          average(h,ab),
+          obden?((h+bb+hbp)/obden).toFixed(3).replace(/^0/,''):'.000',
+          ab?(tb/ab).toFixed(3).replace(/^0/,''):'.000'
+        ]);
+      });
+      sheetName='打撃成績';
+    }else{
+      const records=getRecordsInExcelPeriod(db.pitch,period);
+      rows=[['背番号','選手名','登板','投球回','投球アウト数','投球数','打者数','被安打','被本塁打','奪三振','与四球','与死球','失点','自責点','勝利','敗戦','セーブ','防御率']];
+      db.players.forEach(p=>{
+        const a=records.filter(x=>x.player===p.id);
+        const outs=sum(a,'outs'),er=sum(a,'ER');
+        rows.push([
+          p.no||'',p.name,a.length,inningsText(outs),outs,sum(a,'NP'),sum(a,'BF'),
+          sum(a,'H'),sum(a,'HR'),sum(a,'SO'),sum(a,'BB'),sum(a,'HBP'),
+          sum(a,'R'),er,sum(a,'W'),sum(a,'L'),sum(a,'SV'),
+          outs?(er*27/outs).toFixed(2):'—'
+        ]);
+      });
+      sheetName='投手成績';
+    }
+    const workbook=XLSX.utils.book_new();
+    const worksheet=XLSX.utils.aoa_to_sheet([
+      ['清水東高校野球部 '+buttonLabel+'成績'],
+      ['集計期間',period.label],
+      [],
+      ...rows
+    ]);
+    worksheet['!cols']=rows[0].map((_,i)=>({wch:i===1?16:(i===0?9:12)}));
+    XLSX.utils.book_append_sheet(workbook,worksheet,sheetName);
+    const dateTag=new Date().toISOString().slice(0,10);
+    const periodTag=period.start?period.start+'_'+period.end:'全期間';
+    XLSX.writeFile(workbook,'清水東_'+buttonLabel+'成績_'+periodTag+'_'+dateTag+'.xlsx');
+  }catch(error){
+    console.error(error);
+    alert(error.message||'Excelファイルを作成できませんでした。');
+  }
+}
 function exportCSV(type){if(type==='bat'){let rows=[['背番号','選手名','試合記録数','打席','打数','安打','二塁打','三塁打','本塁打','打点','得点','残塁','四球','死球','三振','打率']];db.players.forEach(p=>{let a=db.bat.filter(x=>x.player===p.id),ab=sum(a,'AB'),h=sum(a,'H');rows.push([p.no,p.name,a.length,sum(a,'PA'),ab,h,sum(a,'2B'),sum(a,'3B'),sum(a,'HR'),sum(a,'RBI'),sum(a,'R'),sum(a,'LOB'),sum(a,'BB'),sum(a,'HBP'),sum(a,'SO'),average(h,ab)])});downloadCSV('清水東_打撃通算',rows)}else{let rows=[['背番号','選手名','登板','投球アウト数','投球数','被安打','奪三振','与四球','自責点','防御率']];db.players.forEach(p=>{let a=db.pitch.filter(x=>x.player===p.id),o=sum(a,'outs');rows.push([p.no,p.name,a.length,o,sum(a,'NP'),sum(a,'H'),sum(a,'SO'),sum(a,'BB'),sum(a,'ER'),o?(sum(a,'ER')*27/o).toFixed(2):''])});downloadCSV('清水東_投手通算',rows)}}
 function previewPhoto(e){let f=e.target.files[0];if(!f)return;let img=$('photoPreview');img.src=URL.createObjectURL(f);img.style.display='block'}
 function previewScorePhoto(e){let f=e.target.files[0];if(!f)return;let img=$('scorePreviewNew');img.src=URL.createObjectURL(f);img.style.display='block'}
@@ -1107,6 +1238,6 @@ function renderPhotoBatReview(){ showPhotoBatReview(); }
 function clearData(){if(confirm('全データを削除します。本当によろしいですか？')){db={players:[],games:[],bat:[],pitch:[]};save()}}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>goTab(b.dataset.tab)));
 document.querySelectorAll('.inning').forEach(el=>el.addEventListener('input',calcPhotoTotals));
-$('gDate').value=new Date().toISOString().slice(0,10);$('phDate').value=new Date().toISOString().slice(0,10);render();
+$('gDate').value=new Date().toISOString().slice(0,10);$('phDate').value=new Date().toISOString().slice(0,10);updateExcelPeriodUI();render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
