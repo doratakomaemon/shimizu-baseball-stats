@@ -1250,6 +1250,18 @@ function clearZeroOnFocus(){
 }
 clearZeroOnFocus();
 
+function clearTestRecords(){
+  if(!confirm('試合・打撃・投手のテストデータを削除します。選手16人の登録は残ります。よろしいですか？'))return;
+
+  db.games=[];
+  db.bat=[];
+  db.pitch=[];
+
+  save();
+
+  alert('試合・打撃・投手データを削除しました。選手登録は残っています。');
+}
+
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>goTab(b.dataset.tab)));
 document.querySelectorAll('.inning').forEach(el=>el.addEventListener('input',calcPhotoTotals));
 $('gDate').value=new Date().toISOString().slice(0,10);$('phDate').value=new Date().toISOString().slice(0,10);updateExcelPeriodUI();render();
