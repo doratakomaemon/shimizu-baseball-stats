@@ -1236,6 +1236,20 @@ function savePhotoBatReview(){
 function renderPhotoBatReview(){ showPhotoBatReview(); }
 
 function clearData(){if(confirm('全データを削除します。本当によろしいですか？')){db={players:[],games:[],bat:[],pitch:[]};save()}}
+function clearZeroOnFocus(){
+  document.addEventListener('focusin',function(e){
+    const input=e.target;
+
+    if(
+      input.matches('#bat input[type="number"], #pitch input[type="number"]') &&
+      input.value==='0'
+    ){
+      input.value='';
+    }
+  });
+}
+clearZeroOnFocus();
+
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>goTab(b.dataset.tab)));
 document.querySelectorAll('.inning').forEach(el=>el.addEventListener('input',calcPhotoTotals));
 $('gDate').value=new Date().toISOString().slice(0,10);$('phDate').value=new Date().toISOString().slice(0,10);updateExcelPeriodUI();render();
