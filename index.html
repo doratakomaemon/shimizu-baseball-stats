@@ -1241,7 +1241,7 @@ function clearZeroOnFocus(){
     const input=e.target;
 
     if(
-      input.matches('#bat input[type="number"], #pitch input[type="number"]') &&
+      input.matches('#bat input[type="number"], #pitch input[type="number"], #batPhotoReview input[type="number"]') &&
       input.value==='0'
     ){
       input.value='';
