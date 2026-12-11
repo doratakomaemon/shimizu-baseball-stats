@@ -1276,4 +1276,28 @@ document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>goTa
 document.querySelectorAll('.inning').forEach(el=>el.addEventListener('input',calcPhotoTotals));
 $('gDate').value=new Date().toISOString().slice(0,10);$('phDate').value=new Date().toISOString().slice(0,10);updateExcelPeriodUI();render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
-</script></body></html>
+
+// Firebase連携用：アプリデータの受け渡し
+window.getAppData = function(){
+  return JSON.parse(JSON.stringify(db));
+};
+
+window.replaceAppData = function(data){
+  if(
+    !data ||
+    !Array.isArray(data.players) ||
+    !Array.isArray(data.games) ||
+    !Array.isArray(data.bat) ||
+    !Array.isArray(data.pitch)
+  ){
+    alert('データ形式が正しくありません。');
+    return false;
+  }
+
+  db = data;
+  save();
+  return true;
+};</script>
+
+</body>
+</html>
