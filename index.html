@@ -1298,6 +1298,81 @@ window.replaceAppData = function(data){
   save();
   return true;
 };</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 
+const firebaseConfig = {
+  apiKey: "AIzaSyCpFE_BF1aGHcDynm2o5sBcZfCxUUrpAtY",
+  authDomain: "shimizu-baseball-stats.firebaseapp.com",
+  projectId: "shimizu-baseball-stats",
+  storageBucket: "shimizu-baseball-stats.firebasestorage.app",
+  messagingSenderId: "345004269458",
+  appId: "1:345004269458:web:66d45d856b6ce3ac16ab4b"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+
+const panel = document.createElement("div");
+panel.style.cssText = `
+  position:relative;
+  z-index:1000;
+  margin:12px;
+  padding:16px;
+  background:#eef4fa;
+  border:1px solid #b8cce0;
+  border-radius:10px;
+  color:#123b63;
+  font-size:14px;
+`;
+panel.innerHTML = `
+  <strong>☁ クラウド連携</strong>
+  <p id="firebaseLoginStatus">ログインしていません</p>
+  <button id="firebaseLoginButton">Googleでログイン</button>
+  <button id="firebaseLogoutButton" style="display:none">ログアウト</button>
+`;
+document.body.prepend(panel);
+
+const status = document.getElementById("firebaseLoginStatus");
+const loginButton = document.getElementById("firebaseLoginButton");
+const logoutButton = document.getElementById("firebaseLogoutButton");
+
+loginButton.onclick = async () => {
+  status.textContent = "ログイン中...";
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (error) {
+    status.textContent = "ログインできませんでした：" + error.message;
+  }
+};
+
+logoutButton.onclick = async () => {
+  try {
+    await signOut(auth);
+  } catch (error) {
+    status.textContent = "ログアウトできませんでした：" + error.message;
+  }
+};
+
+onAuthStateChanged(auth, user => {
+  if (user) {
+    status.textContent = "ログイン中：" + user.email;
+    loginButton.style.display = "none";
+    logoutButton.style.display = "inline-block";
+  } else {
+    status.textContent = "ログインしていません";
+    loginButton.style.display = "inline-block";
+    logoutButton.style.display = "none";
+  }
+});
+</script>
 </body>
 </html>
