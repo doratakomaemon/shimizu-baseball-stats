@@ -1312,7 +1312,8 @@ import {
   doc,
   getDoc,
   setDoc,
-  serverTimestamp
+  serverTimestamp,
+  runTransaction
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -1340,6 +1341,7 @@ panel.innerHTML = `
   <hr>
   <button id="firebaseSaveButton" style="display:none">クラウドへ初回保存</button>
   <button id="firebaseLoadButton" style="display:none">クラウドから読み込み</button>
+　<button id="firebaseUpdateButton" style="display:none">クラウドへ更新保存</button>
 `;
 document.body.prepend(panel);
 
@@ -1348,6 +1350,8 @@ const loginButton = document.getElementById("firebaseLoginButton");
 const logoutButton = document.getElementById("firebaseLogoutButton");
 const saveButton = document.getElementById("firebaseSaveButton");
 const loadButton = document.getElementById("firebaseLoadButton");
+const updateButton = document.getElementById("firebaseUpdateButton");
+let lastCloudUpdatedAt = null;
 
 loginButton.onclick = async () => {
   status.textContent = "ログイン中...";
@@ -1422,6 +1426,73 @@ saveButton.onclick = async () => {
   }
 };
 
+updateButton.onclick = async () => {
+  const user = auth.currentUser;
+  if (!user) return alert("先にGoogleログインしてください。");
+
+  if (!lastCloudUpdatedAt) {
+    alert("先にクラウドから読み込み、最新データを確認してください。");
+    return;
+  }
+
+  updateButton.disabled = true;
+  status.textContent = "更新内容を確認中...";
+
+  try {
+    const ref = cloudRef(user);
+    const data = window.getAppData();
+
+    if (!data || !Array.isArray(data.players) ||
+        !Array.isArray(data.games) ||
+        !Array.isArray(data.bat) ||
+        !Array.isArray(data.pitch)) {
+      throw new Error("アプリのデータを確認できません。");
+    }
+
+    const size = new TextEncoder().encode(JSON.stringify(data)).length;
+    if (size > 900000) {
+      throw new Error("データ量が大きいため保存を中止しました。");
+    }
+
+    if (!confirm("現在の端末のデータでクラウドを更新します。よろしいですか？")) {
+      status.textContent = "更新をキャンセルしました。";
+      return;
+    }
+
+    await runTransaction(firestore, async (transaction) => {
+      const current = await transaction.get(ref);
+
+      if (!current.exists()) {
+        throw new Error("クラウドデータがありません。");
+      }
+
+      const currentTime = current.data().updatedAt;
+
+      if (!currentTime ||
+          currentTime.seconds !== lastCloudUpdatedAt.seconds ||
+          currentTime.nanoseconds !== lastCloudUpdatedAt.nanoseconds) {
+        throw new Error("別の端末で先に更新されています。クラウドから再読み込みしてください。");
+      }
+
+      transaction.set(ref, {
+        db: data,
+        schemaVersion: 1,
+        updatedAt: serverTimestamp()
+      });
+    });
+
+    const refreshed = await getDoc(ref);
+    lastCloudUpdatedAt = refreshed.data().updatedAt || null;
+
+    status.textContent = "クラウドへの更新保存が完了しました。";
+    alert("クラウドへの更新保存が完了しました！");
+  } catch (error) {
+    status.textContent = "更新エラー：" + error.message;
+    alert("更新できませんでした：" + error.message);
+  } finally {
+    updateButton.disabled = false;
+  }
+};  
 loadButton.onclick = async () => {
   const user = auth.currentUser;
   if (!user) return alert("先にGoogleログインしてください。");
@@ -1457,6 +1528,7 @@ loadButton.onclick = async () => {
       throw new Error("アプリへのデータ反映に失敗しました。");
     }
 
+    lastCloudUpdatedAt = snapshot.data().updatedAt || null;
     status.textContent = "クラウドからの読み込みが完了しました。";
     alert("クラウドのデータを読み込みました！");
   } catch (error) {
@@ -1474,12 +1546,14 @@ onAuthStateChanged(auth, user => {
     logoutButton.style.display = "inline-block";
     saveButton.style.display = "inline-block";
     loadButton.style.display = "inline-block";
+    updateButton.style.display = "inline-block";
   } else {
     status.textContent = "ログインしていません";
     loginButton.style.display = "inline-block";
     logoutButton.style.display = "none";
     saveButton.style.display = "none";
     loadButton.style.display = "none";
+    updateButton.style.display = "none";
   }
 });
 </script>
