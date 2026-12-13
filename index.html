@@ -1328,6 +1328,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const firestore = getFirestore(app);
 const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
 
 const panel = document.createElement("div");
 panel.style.cssText = "margin:12px;padding:16px;background:#eef4fa;border:1px solid #b8cce0;border-radius:10px;color:#123b63;font-size:14px;";
