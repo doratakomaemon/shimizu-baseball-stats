@@ -1696,8 +1696,13 @@ onAuthStateChanged(auth, user => {
     saveButton.style.display = "inline-block";
     loadButton.style.display = "inline-block";
     updateButton.style.display = "inline-block";
+
+    if (lastCloudUpdatedAt) {
+      startCloudListener(user);
+    }
+
   } else {
-　if (unsubscribeCloud) {
+    if (unsubscribeCloud) {
       unsubscribeCloud();
       unsubscribeCloud = null;
     }
@@ -1707,6 +1712,7 @@ onAuthStateChanged(auth, user => {
     lastCloudUpdatedAt = null;
     localDataChanged = false;
     syncPaused = false;
+
     status.textContent = "ログインしていません";
     loginButton.style.display = "inline-block";
     logoutButton.style.display = "none";
