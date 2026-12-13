@@ -210,7 +210,13 @@ const num=id=>Number($(id).value||0);
 function save(){
   localStorage.setItem(KEY,JSON.stringify(db));
   render();
-}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+  if(!window.isApplyingCloudData &&
+   typeof window.queueCloudSync === 'function'){
+  window.queueCloudSync();
+}
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function playerName(id){return db.players.find(x=>x.id===id)?.name||'不明'}
 function gameName(id){let g=db.games.find(x=>x.id===id);return g?`${g.date} ${g.opponent}`:'不明'}
 function table(headers,rows){if(!rows.length)return '<div class="empty">データはありません。</div>';return `<div class="tablewrap"><table><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
@@ -1282,6 +1288,8 @@ window.getAppData = function(){
   return JSON.parse(JSON.stringify(db));
 };
 
+window.isApplyingCloudData = false;
+
 window.replaceAppData = function(data){
   if(
     !data ||
@@ -1294,9 +1302,14 @@ window.replaceAppData = function(data){
     return false;
   }
 
-  db = data;
-  save();
-  return true;
+  window.isApplyingCloudData = true;
+  try {
+    db = data;
+    save();
+    return true;
+  } finally {
+    window.isApplyingCloudData = false;
+  }
 };</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
@@ -1313,7 +1326,8 @@ import {
   getDoc,
   setDoc,
   serverTimestamp,
-  runTransaction
+  runTransaction,
+  onSnapshot
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -1352,6 +1366,11 @@ const saveButton = document.getElementById("firebaseSaveButton");
 const loadButton = document.getElementById("firebaseLoadButton");
 const updateButton = document.getElementById("firebaseUpdateButton");
 let lastCloudUpdatedAt = null;
+let unsubscribeCloud = null;
+let autoSyncTimer = null;
+let localDataChanged = false;
+let syncPaused = false;
+let cloudWriteInProgress = false;
 
 loginButton.onclick = async () => {
   status.textContent = "ログイン中...";
@@ -1372,6 +1391,118 @@ logoutButton.onclick = async () => {
 
 function cloudRef(user) {
   return doc(firestore, "users", user.uid, "appData", "main");
+}
+  
+window.queueCloudSync = function(){
+  localDataChanged = true;
+
+  if (!auth.currentUser || !lastCloudUpdatedAt || syncPaused) {
+    return;
+  }
+
+  clearTimeout(autoSyncTimer);
+
+  autoSyncTimer = setTimeout(async () => {
+    if (!localDataChanged || syncPaused) return;
+
+    const user = auth.currentUser;
+    if (!user || !lastCloudUpdatedAt) return;
+
+    try {
+      const ref = cloudRef(user);
+      const data = window.getAppData();
+
+      const size = new TextEncoder().encode(JSON.stringify(data)).length;
+      if (size > 900000) {
+        throw new Error("データ量が大きいため自動保存を中止しました。");
+      }
+
+      cloudWriteInProgress = true;
+      try {
+        await runTransaction(firestore, async (transaction) => {
+          const current = await transaction.get(ref);
+
+          if (!current.exists()) {
+            throw new Error("クラウドデータがありません。");
+          }
+
+          const currentTime = current.data().updatedAt;
+
+          if (!currentTime ||
+              currentTime.seconds !== lastCloudUpdatedAt.seconds ||
+              currentTime.nanoseconds !== lastCloudUpdatedAt.nanoseconds) {
+            throw new Error("別の端末で更新されています。クラウドから再読み込みしてください。");
+          }
+
+          transaction.set(ref, {
+            db: data,
+            schemaVersion: 1,
+            updatedAt: serverTimestamp()
+          });
+         });
+
+        const refreshed = await getDoc(ref);
+        lastCloudUpdatedAt = refreshed.data().updatedAt || null;
+
+        localDataChanged = false;
+        status.textContent = "自動同期：クラウド保存済み";
+      } finally {
+        cloudWriteInProgress = false;
+      }
+
+       if (JSON.stringify(window.getAppData()) !== JSON.stringify(data)) {
+        window.queueCloudSync();
+      }
+    } catch (error) {
+      syncPaused = true;
+      status.textContent = "自動同期を一時停止：" + error.message;
+      alert("自動同期を一時停止しました。\n" + error.message);
+    }
+  }, 1500);
+};
+  function startCloudListener(user) {
+  if (unsubscribeCloud) {
+    unsubscribeCloud();
+  }
+
+  unsubscribeCloud = onSnapshot(cloudRef(user), snapshot => {
+    if (!snapshot.exists()) return;
+
+    const cloudData = snapshot.data().db;
+    const cloudTime = snapshot.data().updatedAt;
+
+    if (!cloudTime) return;
+    if (cloudWriteInProgress) return;
+
+    if (lastCloudUpdatedAt &&
+        cloudTime.seconds === lastCloudUpdatedAt.seconds &&
+        cloudTime.nanoseconds === lastCloudUpdatedAt.nanoseconds) {
+      return;
+    }
+
+    if (localDataChanged) {
+      syncPaused = true;
+      status.textContent =
+        "同期を一時停止：両端末に変更があります。クラウドから再読み込みしてください。";
+      return;
+    }
+
+    if (!cloudData ||
+        !Array.isArray(cloudData.players) ||
+        !Array.isArray(cloudData.games) ||
+        !Array.isArray(cloudData.bat) ||
+        !Array.isArray(cloudData.pitch)) {
+      status.textContent = "受信エラー：クラウドのデータ形式が正しくありません。";
+      return;
+    }
+
+    if (window.replaceAppData(cloudData)) {
+      lastCloudUpdatedAt = cloudTime;
+      status.textContent = "自動同期：最新データを受信しました。";
+    }
+  }, error => {
+    status.textContent = "自動受信エラー：" + error.message;
+  });
 }
 
 saveButton.onclick = async () => {
@@ -1415,6 +1546,11 @@ saveButton.onclick = async () => {
       schemaVersion: 1,
       updatedAt: serverTimestamp()
     });
+    const refreshed = await getDoc(ref);
+    lastCloudUpdatedAt = refreshed.data().updatedAt || null;
+    localDataChanged = false;
+    syncPaused = false;
+    startCloudListener(user);
 
     status.textContent = "クラウドへの初回保存が完了しました。";
     alert("クラウドへの初回保存が完了しました！");
@@ -1459,30 +1595,40 @@ updateButton.onclick = async () => {
       return;
     }
 
-    await runTransaction(firestore, async (transaction) => {
-      const current = await transaction.get(ref);
+    cloudWriteInProgress = true;
+    try {
+      await runTransaction(firestore, async (transaction) => {
+        const current = await transaction.get(ref);
 
-      if (!current.exists()) {
-        throw new Error("クラウドデータがありません。");
-      }
+        if (!current.exists()) {
+          throw new Error("クラウドデータがありません。");
+        }
 
-      const currentTime = current.data().updatedAt;
+        const currentTime = current.data().updatedAt;
 
-      if (!currentTime ||
-          currentTime.seconds !== lastCloudUpdatedAt.seconds ||
-          currentTime.nanoseconds !== lastCloudUpdatedAt.nanoseconds) {
-        throw new Error("別の端末で先に更新されています。クラウドから再読み込みしてください。");
-      }
+        if (!currentTime ||
+            currentTime.seconds !== lastCloudUpdatedAt.seconds ||
+            currentTime.nanoseconds !== lastCloudUpdatedAt.nanoseconds) {
+          throw new Error("別の端末で先に更新されています。クラウドから再読み込みしてください。");
+        }
 
-      transaction.set(ref, {
-        db: data,
-        schemaVersion: 1,
-        updatedAt: serverTimestamp()
+        transaction.set(ref, {
+          db: data,
+          schemaVersion: 1,
+          updatedAt: serverTimestamp()
+        });
       });
-    });
 
-    const refreshed = await getDoc(ref);
-    lastCloudUpdatedAt = refreshed.data().updatedAt || null;
+      const refreshed = await getDoc(ref);
+      lastCloudUpdatedAt = refreshed.data().updatedAt || null;
+      localDataChanged = false;
+      syncPaused = false;
+    } finally {
+      cloudWriteInProgress = false;
+    }
+    if (JSON.stringify(window.getAppData()) !== JSON.stringify(data)) {
+      window.queueCloudSync();
+    }
 
     status.textContent = "クラウドへの更新保存が完了しました。";
     alert("クラウドへの更新保存が完了しました！");
@@ -1529,6 +1675,9 @@ loadButton.onclick = async () => {
     }
 
     lastCloudUpdatedAt = snapshot.data().updatedAt || null;
+    localDataChanged = false;
+　　syncPaused = false;
+　　startCloudListener(auth.currentUser);
     status.textContent = "クラウドからの読み込みが完了しました。";
     alert("クラウドのデータを読み込みました！");
   } catch (error) {
@@ -1548,6 +1697,16 @@ onAuthStateChanged(auth, user => {
     loadButton.style.display = "inline-block";
     updateButton.style.display = "inline-block";
   } else {
+　if (unsubscribeCloud) {
+      unsubscribeCloud();
+      unsubscribeCloud = null;
+    }
+
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = null;
+    lastCloudUpdatedAt = null;
+    localDataChanged = false;
+    syncPaused = false;
     status.textContent = "ログインしていません";
     loginButton.style.display = "inline-block";
     logoutButton.style.display = "none";
